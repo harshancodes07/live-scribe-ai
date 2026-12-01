@@ -1,8 +1,35 @@
-import requests 
+import requests
+
+from config import OLLAMA_MODEL, OLLAMA_URL
 
 
-def generate_answer(question : str):
-        
+class AIError(Exception):
+    pass
+
+
+def _generate(prompt: str) -> str:
+    try:
+        response = requests.post(
+            f"{OLLAMA_URL}/api/generate",
+            json={
+                "model": OLLAMA_MODEL,
+                "prompt": prompt,
+                "stream": False,
+                "options": {"temperature": 0.2},
+            },
+            timeout=120,
+        )
+        response.raise_for_status()
+        return response.json()["response"].strip()
+    except requests.exceptions.ConnectionError:
+        raise AIError("Could not connect to Ollama. Make sure Ollama is running.")
+    except requests.exceptions.Timeout:
+        raise AIError("Ollama took too long to respond.")
+    except Exception as e:
+        raise AIError(f"Ollama request failed: {e}")
+
+
+def explain(transcript: str) -> str:
     prompt = f"""
     You are LiveScribe, an AI learning assistant.
 
@@ -18,35 +45,31 @@ def generate_answer(question : str):
     - Return only the explanation.
 
     Transcript:
-    {question}
+    {transcript}
 
     Explanation:
     """
+    return _generate(prompt)
 
-    print("The prompt that being send to ollama ")
-    print (prompt)
-    try:
-        response = requests.post(
-        "http://localhost:11434/api/generate",
-        json={
-            "model": "gemma3:1b",
-            "prompt": prompt,
-            "stream": False,
-            "options": {
-    "temperature": 0.2
-}
-        },
-        timeout = 60
 
-    )
-        response.raise_for_status()
-        
-        data = response.json()
+def ask(transcript: str, question: str) -> str:
+    prompt = f"""
+    You are LiveScribe, an AI assistant for meetings and lectures.
 
-        return data["response"]
-    except requests.exceptions.ConnectionError:
-        return "Could not connect to Ollama. Make sure Ollama is running."
-    except requests.exceptions.Timeout:
-        return "Ollama took long to respond"
-    except Exception as e :
-        return f"Something went wrong: {str(e)}"
+    Answer the question using the transcript as context.
+
+    Requirements:
+    - Be concise and use simple language.
+    - Base the answer on the transcript. If the transcript does not cover it,
+      say so briefly, then give a short general answer.
+    - Return only the answer.
+
+    Transcript:
+    {transcript}
+
+    Question:
+    {question}
+
+    Answer:
+    """
+    return _generate(prompt)
