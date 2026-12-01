@@ -8,16 +8,17 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 import ai
-from config import LIVE_CHUNK_SECONDS, MAX_UPLOAD_MB
+from config import CORS_ORIGINS, LIVE_CHUNK_SECONDS, MAX_UPLOAD_MB
 from recorder import Recorder, RecorderError
 from transcription import transcribe_audio
 
 app = FastAPI()
 app.add_middleware(
     CORSMiddleware,
-    # any local Vite port (5173, 5174, ...)
-    allow_origin_regex=r"http://(localhost|127\.0\.0\.1):\d+",
-    allow_credentials=True,
+    allow_origins=CORS_ORIGINS,
+    # default: any local Vite port (5173, 5174, ...)
+    allow_origin_regex=None if CORS_ORIGINS else r"http://(localhost|127\.0\.0\.1):\d+",
+    allow_credentials=False,  # no cookies or auth are used
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -63,9 +64,21 @@ def transcribe(file: UploadFile = File(...)):
         raise HTTPException(status_code=413, detail=f"File is larger than {MAX_UPLOAD_MB} MB.")
 
     suffix = os.path.splitext(file.filename or "")[1] or ".wav"
+    limit = MAX_UPLOAD_MB * 1024 * 1024
+    too_big = False
     with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
-        tmp.write(file.file.read())
         audio_path = tmp.name
+        written = 0
+        # read in chunks so the limit holds even when the size header is missing or wrong
+        while chunk := file.file.read(1024 * 1024):
+            written += len(chunk)
+            if written > limit:
+                too_big = True
+                break
+            tmp.write(chunk)
+    if too_big:
+        os.remove(audio_path)
+        raise HTTPException(status_code=413, detail=f"File is larger than {MAX_UPLOAD_MB} MB.")
 
     try:
         transcript = transcribe_audio(audio_path)
