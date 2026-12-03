@@ -1,34 +1,23 @@
+"""Command-line check that system audio reaches BlackHole.
 
-import sounddevice as sd
+Play something on the Mac (with output set to the Multi-Output Device),
+run this script, and press ENTER to stop.
+"""
 import soundfile as sf
 
-DEVICE_ID = 2
-SAMPLE_RATE = 44100
-CHANNELS = 2
+from recorder import WHISPER_RATE, Recorder
+
 OUTPUT_FILE = "system_audio_test.wav"
 
+recorder = Recorder()
+recorder.start()
 print("Recording system audio...")
 print("Press ENTER to stop recording.")
+input()
+audio = recorder.stop()
 
-with sf.SoundFile(
-    OUTPUT_FILE,
-    mode="w",
-    samplerate=SAMPLE_RATE,
-    channels=CHANNELS,
-) as audio_file:
-
-    def callback(indata, frames, time, status):
-        if status:
-            print(status)
-        audio_file.write(indata)
-
-    with sd.InputStream(
-        device=DEVICE_ID,
-        samplerate=SAMPLE_RATE,
-        channels=CHANNELS,
-        dtype="float32",
-        callback=callback,
-    ):
-        input()
-
-print(f"Recording saved to {OUTPUT_FILE}")
+sf.write(OUTPUT_FILE, audio, WHISPER_RATE)
+peak = float(abs(audio).max()) if len(audio) else 0.0
+print(f"Recording saved to {OUTPUT_FILE} ({len(audio) / WHISPER_RATE:.1f}s, peak {peak:.3f})")
+if peak < 0.001:
+    print("Warning: recording is silent. Set the Mac's sound output to the Multi-Output Device.")

@@ -19,3 +19,12 @@ venv/
 *.m4a
 *.wav
 *.mp3
+
+# Personal files / recordings that must never be committed
+backend/WhatsApp*
+*.m4a
+*.aac
+*.ogg
+*.opus
+*.flac
+.env.*
